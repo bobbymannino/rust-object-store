@@ -1,11 +1,17 @@
 use super::AppError;
-use axum::{Router, extract::Path, http::StatusCode, routing::get};
+use axum::{
+    Router,
+    body::{Body, Bytes},
+    extract::Path,
+    http::StatusCode,
+    routing::get,
+};
 use tokio::fs;
 use tracing::info;
 
 pub fn object_router() -> Router {
     Router::new()
-        .route("/{*path}", get(get_object))
+        .route("/{*path}", get(get_object).post(post_object))
         .route("/", get(get_objects))
 }
 
@@ -23,6 +29,8 @@ async fn get_objects() -> Result<(StatusCode, Vec<u8>), AppError> {
 }
 
 async fn get_object(Path(path): Path<String>) -> Result<(StatusCode, Vec<u8>), AppError> {
+    info!("Getting an object from {path}");
+
     // Path from wildcard starts with leading '/' sometimes; normalize
     let normalized = path.trim_start_matches('/').to_string();
 
@@ -46,4 +54,14 @@ async fn get_object(Path(path): Path<String>) -> Result<(StatusCode, Vec<u8>), A
         Ok(bytes) => Ok((StatusCode::OK, bytes)),
         Err(_) => Err(AppError::ReadFailed(normalized)),
     }
+}
+
+async fn post_object(Path(path): Path<String>, body: Bytes) -> Result<StatusCode, AppError> {
+    info!("Uploading an object to {path}");
+
+    fs::write(path, body)
+        .await
+        .expect("Failed to write to object");
+
+    Ok(StatusCode::CREATED)
 }
